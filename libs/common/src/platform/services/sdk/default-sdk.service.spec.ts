@@ -369,8 +369,8 @@ describe("DefaultSdkService", () => {
         expect(sdkClientFactory.createSdkClient).not.toHaveBeenCalled();
       });
 
-      it("returns from logout without creating a client", () => {
-        expect(() => service.logout(userId)).not.toThrow();
+      it("resolves logout without creating a client", async () => {
+        await expect(service.logout(userId)).resolves.toBeUndefined();
         expect(sdkClientFactory.createSdkClient).not.toHaveBeenCalled();
       });
     });
@@ -387,7 +387,7 @@ describe("DefaultSdkService", () => {
         await service.lock(userId);
         await expect(firstValueFrom(service.cryptoReady$(userId))).resolves.toBe(true);
 
-        service.logout(userId);
+        await service.logout(userId);
         await expect(firstValueFrom(service.cryptoReady$(userId))).resolves.toBe(true);
       });
     });
@@ -582,7 +582,7 @@ describe("DefaultSdkService", () => {
         const tracker = new ObservableTracker(service.userClient$(userId), false);
         await tracker.pauseUntilReceived(1);
 
-        service.logout(userId);
+        await service.logout(userId);
         await logOut();
 
         await tracker.expectCompletion();
@@ -601,11 +601,11 @@ describe("DefaultSdkService", () => {
         await expect(firstValueFrom(service.cryptoReady$(userId))).resolves.toBe(false);
       });
 
-      it("emits the locked client to logout cleanup after the lock at logout start, and disposes it when the token is removed", async () => {
+      it("emits the locked client to logout cleanup after logout, and disposes it when the token is removed", async () => {
         await startUnlocked();
 
-        await service.lock(userId);
-        // Logout cleanup subscribes after the lock, while the access token still exists.
+        await service.logout(userId);
+        // Logout cleanup subscribes after the logout, while the access token still exists.
         const tracker = new ObservableTracker(service.userClient$(userId), false);
         const [rc] = await tracker.pauseUntilReceived(1);
 
@@ -626,7 +626,7 @@ describe("DefaultSdkService", () => {
       it("creates a fresh client when the user logs in again after a logout", async () => {
         service = createService();
         await settle();
-        service.logout(userId);
+        await service.logout(userId);
         await logOut();
         const secondClient = createMockClient();
         sdkClientFactory.createSdkClient.mockResolvedValue(secondClient);
@@ -669,7 +669,7 @@ describe("DefaultSdkService", () => {
         service.userClient$(userId).subscribe({ next, error: () => {} });
         await settle();
 
-        service.logout(userId);
+        await service.logout(userId);
         await logOut();
         resolveClient(mockClient);
         await settle();
@@ -908,7 +908,8 @@ describe("DefaultSdkService", () => {
 
       it("resolves after logout", async () => {
         await startUnlocked();
-        service.logout(userId);
+        await service.logout(userId);
+        await logOut();
 
         await expect(service.lock(userId)).resolves.toBeUndefined();
       });
@@ -1019,7 +1020,8 @@ describe("DefaultSdkService", () => {
 
       it("rejects as missing after logout", async () => {
         await startUnlocked();
-        service.logout(userId);
+        await service.logout(userId);
+        await logOut();
         jest.mocked(mockClient.platform().load_flags).mockClear();
 
         await expect(service.setFlags(userId, new Map())).rejects.toMatchObject(
@@ -1048,7 +1050,8 @@ describe("DefaultSdkService", () => {
 
       it("rejects as missing after logout", async () => {
         await startUnlocked();
-        service.logout(userId);
+        await service.logout(userId);
+        await logOut();
         crypto.initialize_org_crypto.mockClear();
 
         await expect(service.setOrgKeys(userId, {})).rejects.toMatchObject(unavailable("missing"));
@@ -1153,7 +1156,7 @@ describe("DefaultSdkService", () => {
       it("becomes false on logout", async () => {
         await startUnlocked();
 
-        service.logout(userId);
+        await service.logout(userId);
         await settle();
 
         await expect(firstValueFrom(service.cryptoReady$(userId))).resolves.toBe(false);
@@ -1178,7 +1181,7 @@ describe("DefaultSdkService", () => {
         await startUnlocked();
         const tracker = new ObservableTracker(service.cryptoReady$(userId));
         await tracker.pauseUntilReceived(1);
-        service.logout(userId);
+        await service.logout(userId);
         await logOut();
         const secondClient = createMockClient();
         sdkClientFactory.createSdkClient.mockResolvedValue(secondClient);
@@ -1208,8 +1211,8 @@ describe("DefaultSdkService", () => {
         service = createService();
         const rc = await firstValueFrom(service.userClient$(userId));
         using ref = rc.take();
-        service.logout(userId);
-        await settle();
+        await service.logout(userId);
+        await logOut();
 
         await expect(service.setOrgKeys(userId, {})).rejects.toMatchObject(unavailable("missing"));
 
