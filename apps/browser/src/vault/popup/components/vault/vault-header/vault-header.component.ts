@@ -12,6 +12,7 @@ import {
   IconButtonModule,
 } from "@bitwarden/components";
 
+import { CustomPasswordSearchToggleComponent } from "../../../../../custom-patches/popup/password-search-toggle.component";
 import { runInsideAngular } from "../../../../../platform/browser/run-inside-angular.operator";
 import { VaultPopupListFiltersService } from "../../../services/vault-popup-list-filters.service";
 import { VaultListFiltersComponent } from "../vault-list-filters/vault-list-filters.component";
@@ -24,6 +25,7 @@ import { VaultSearchComponent } from "../vault-search/vault-search.component";
   templateUrl: "vault-header.component.html",
   imports: [
     VaultSearchComponent,
+    CustomPasswordSearchToggleComponent,
     VaultListFiltersComponent,
     DisclosureComponent,
     IconButtonModule,

@@ -82,6 +82,7 @@ import {
   Vfo1I18nPipe,
 } from "@bitwarden/vault";
 
+import { CustomPasswordSearchToggleComponent } from "../../../../../custom-patches/popup/password-search-toggle.component";
 import BrowserPopupUtils from "../../../../../platform/browser/browser-popup-utils";
 import { ImportUpgradeNavigationService } from "../../../../../tools/popup/settings/import/import-upgrade-navigation.service";
 import { VaultPopupAutofillService } from "../../../services/vault-popup-autofill.service";
@@ -147,6 +148,7 @@ function contributedFilter(filter: VaultItemFilter | null): VaultItemFilter | nu
     CommonModule,
     FormsModule,
     JslibModule,
+    CustomPasswordSearchToggleComponent,
     BitTableV2Component,
     BitColumnComponent,
     BitHeaderCellComponent,

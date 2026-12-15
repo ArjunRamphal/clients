@@ -41,6 +41,10 @@ import {
 } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
 import { RestrictedCipherPolicy } from "@bitwarden/common/vault/utils/restricted-cipher-policy";
 
+import {
+  CustomPasswordSearchService,
+  searchCiphersWithPasswordMatch,
+} from "../../../custom-patches/popup/password-search.service";
 import { runInsideAngular } from "../../../platform/browser/run-inside-angular.operator";
 import { PopupViewCacheService } from "../../../platform/popup/view-cache/popup-view-cache.service";
 import { waitUntil } from "../../util";
@@ -58,6 +62,7 @@ import { VaultPopupListTableFiltersService } from "./vault-popup-list-table-filt
 })
 export class VaultPopupItemsService {
   private readonly revealedCipherService = inject(RevealedCipherService);
+  private readonly customPasswordSearchService = inject(CustomPasswordSearchService);
 
   /** The legacy (VFO1 off) search text. It lives in the popup view cache, never on disk. */
   private cachedSearchText = inject(PopupViewCacheService).signal<string>({
@@ -210,20 +215,27 @@ export class VaultPopupItemsService {
     this.vaultPopupListFiltersService.filterFunction$,
     getUserId(this.accountService.activeAccount$),
     this.configService.getFeatureFlag$(FeatureFlag.VFO1Foundation),
+    this.customPasswordSearchService.includePasswords$,
   ]).pipe(
     map(
-      ([ciphers, searchText, filterFunction, userId, vfo1Enabled]): [
+      ([ciphers, searchText, filterFunction, userId, vfo1Enabled, includePasswords]): [
         PopupCipherViewLike[],
         string,
         UserId,
-      ] => [vfo1Enabled ? ciphers : filterFunction(ciphers), searchText, userId],
+        boolean,
+      ] => [vfo1Enabled ? ciphers : filterFunction(ciphers), searchText, userId, includePasswords],
     ),
     // Revealed views replace their rows after the search, so search sees only what the row shows.
-    switchMap(([ciphers, searchText, userId]) =>
+    switchMap(([ciphers, searchText, userId, includePasswords]) =>
       combineLatest([
-        this.searchService.searchCiphers(userId, null, searchText, ciphers) as Promise<
-          PopupCipherViewLike[]
-        >,
+        searchCiphersWithPasswordMatch({
+          userId,
+          searchText,
+          ciphers,
+          includePasswords,
+          searchService: this.searchService,
+          cipherService: this.cipherService,
+        }),
         this.revealedCipherService.revealed$(userId),
       ]),
     ),

@@ -33,7 +33,7 @@ jobs:
 
       - name: Run custom patch unit tests
         working-directory: apps/browser
-        run: npx jest src/custom-patches/auto-copy-generated-password.spec.ts src/autofill/background/overlay.background.spec.ts
+        run: npx jest src/custom-patches/ src/autofill/background/overlay.background.spec.ts
 
       - name: Build Firefox extension (OSS)
         working-directory: apps/browser

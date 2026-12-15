@@ -11,6 +11,15 @@ This fork tracks official Bitwarden `browser-v*` release tags and keeps custom t
      - Extension popup Generator tab (`apps/browser/src/tools/popup/generator/credential-generator.component.ts`)
      - Extension popup Add/Edit Login password generator (`apps/browser/src/vault/popup/services/browser-cipher-form-generation.service.ts`)
    - Respects Bitwarden's built-in clipboard clear timeout via `PlatformUtilsService.copyToClipboard`.
+2. **Opt-in password matching in vault search**
+   - Isolated service, toggle component, and tests:
+     - `apps/browser/src/custom-patches/popup/password-search.service.ts`
+     - `apps/browser/src/custom-patches/popup/password-search-toggle.component.ts`
+     - `apps/browser/src/custom-patches/popup/password-search.spec.ts`
+   - Minimal hooks:
+     - Search pipeline in `apps/browser/src/vault/popup/services/vault-popup-items.service.ts`
+     - Key-icon toggle button next to the search input in `vault-header.component.html` and `vault-popup-list-table.component.html`
+   - Defaults to off when the popup opens; when toggled on, unions case-insensitive substring/multi-term login password matches with standard search results while respecting active filters and `viewPassword` permissions.
 
 ## Rebasing onto a New Release Tag
 
