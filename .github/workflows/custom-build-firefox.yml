@@ -1,0 +1,83 @@
+name: Build Custom Firefox Extension
+
+on:
+  push:
+    branches:
+      - custom-browser-patches
+    tags:
+      - "custom-v*"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-firefox:
+    name: Build Firefox Extension (OSS)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js from .nvmrc
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Remove commercial SDK package for OSS build
+        run: rm -rf node_modules/@bitwarden/commercial-sdk-internal
+
+      - name: Run custom patch unit tests
+        working-directory: apps/browser
+        run: npx jest src/custom-patches/auto-copy-generated-password.spec.ts src/autofill/background/overlay.background.spec.ts
+
+      - name: Build Firefox extension (OSS)
+        working-directory: apps/browser
+        run: npm run dist:firefox
+
+      - name: Upload unsigned Firefox extension zip
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitwarden-custom-firefox-${{ github.sha }}
+          path: apps/browser/dist/oss-dist-firefox.zip
+          if-no-files-found: error
+
+      - name: Sign unlisted Firefox extension via AMO (optional)
+        id: sign
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          FIREFOX_ADDON_ID: ${{ vars.FIREFOX_ADDON_ID }}
+        run: |
+          if [ -z "$AMO_JWT_ISSUER" ] || [ -z "$AMO_JWT_SECRET" ]; then
+            echo "AMO credentials not configured; skipping signing."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          jq --arg run_number "$GITHUB_RUN_NUMBER" --arg id "$FIREFOX_ADDON_ID" '
+            .version = (.version | split(".") | .[0:3] | join(".")) + "." + $run_number
+            | if $id != "" then .browser_specific_settings.gecko.id = $id else . end
+          ' apps/browser/build/manifest.json > apps/browser/build/manifest.tmp.json
+          mv apps/browser/build/manifest.tmp.json apps/browser/build/manifest.json
+
+          npx --yes web-ext sign \
+            --channel=unlisted \
+            --api-key="$AMO_JWT_ISSUER" \
+            --api-secret="$AMO_JWT_SECRET" \
+            --source-dir=apps/browser/build \
+            --artifacts-dir=apps/browser/dist/signed
+
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload signed Firefox .xpi (optional)
+        if: steps.sign.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: bitwarden-custom-firefox-signed-${{ github.sha }}
+          path: apps/browser/dist/signed/*.xpi
+          if-no-files-found: error
