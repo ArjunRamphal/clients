@@ -4534,6 +4534,18 @@ describe("OverlayBackground", () => {
         expect(tabsSendMessageSpy.mock.lastCall[1].command).toBe("generatedPasswordModifyLogin");
       });
 
+      it("copies the generated password to the clipboard when filling it", async () => {
+        const copyToClipboardSpy = jest.spyOn(
+          overlayBackground["platformUtilsService"],
+          "copyToClipboard",
+        );
+
+        sendPortMessage(listMessageConnectorSpy, { command: "fillGeneratedPassword", portKey });
+        await flushPromises();
+
+        expect(copyToClipboardSpy).toHaveBeenCalledWith(generatedPassword, undefined);
+      });
+
       it("filters the page details to only include the new password fields before filling", async () => {
         sendPortMessage(listMessageConnectorSpy, { command: "fillGeneratedPassword", portKey });
         await flushPromises();

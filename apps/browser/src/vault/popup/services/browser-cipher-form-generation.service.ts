@@ -4,15 +4,18 @@ import { Overlay } from "@angular/cdk/overlay";
 import { inject, Injectable } from "@angular/core";
 import { firstValueFrom } from "rxjs";
 
+import { PlatformUtilsService } from "@bitwarden/common/platform/abstractions/platform-utils.service";
 import { DialogService } from "@bitwarden/components";
 import { CipherFormGenerationService } from "@bitwarden/vault";
 
+import { copyGeneratedPasswordToClipboard } from "../../../custom-patches/auto-copy-generated-password";
 import { VaultGeneratorDialogComponent } from "../components/vault/vault-generator-dialog/vault-generator-dialog.component";
 
 @Injectable()
 export class BrowserCipherFormGenerationService implements CipherFormGenerationService {
   private dialogService = inject(DialogService);
   private overlay = inject(Overlay);
+  private platformUtilsService = inject(PlatformUtilsService);
 
   async generatePassword(): Promise<string> {
     const dialogRef = VaultGeneratorDialogComponent.open(this.dialogService, this.overlay, {
@@ -24,6 +27,8 @@ export class BrowserCipherFormGenerationService implements CipherFormGenerationS
     if (result == null || result.action === "canceled") {
       return null;
     }
+
+    copyGeneratedPasswordToClipboard(this.platformUtilsService, result.generatedValue, { window });
 
     return result.generatedValue;
   }

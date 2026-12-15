@@ -68,6 +68,7 @@ import { GeneratorHistoryService } from "@bitwarden/generator-history";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
 import { openUnlockPopout } from "../../auth/popup/utils/auth-popout-window";
+import { copyGeneratedPasswordToClipboard } from "../../custom-patches/auto-copy-generated-password";
 import { BrowserApi } from "../../platform/browser/browser-api";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
@@ -2334,6 +2335,8 @@ export class OverlayBackground implements OverlayBackgroundInterface {
         focusedFieldOpid: this.focusedFieldData?.focusedFieldOpid,
         inlineMenuFillType: InlineMenuFillTypes.PasswordGeneration,
       });
+
+      copyGeneratedPasswordToClipboard(this.platformUtilsService, this.credential$.value);
 
       // The follow-on modify-login message only makes sense when a password was actually filled;
       // gate on the outcome so an attempt that placed nothing does not arm it.
