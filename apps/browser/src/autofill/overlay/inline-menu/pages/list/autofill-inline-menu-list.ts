@@ -9,6 +9,11 @@ import { EVENTS, UPDATE_PASSKEYS_HEADINGS_ON_SCROLL } from "@bitwarden/common/au
 import { Theme, ThemeTypes } from "@bitwarden/common/platform/enums";
 import { CipherRepromptType, CipherType } from "@bitwarden/common/vault/enums";
 
+import {
+  InlinePasswordGeneratorOptions,
+  InlinePasswordGeneratorOptionsPatch,
+} from "../../../../../custom-patches/inline-password-generator-options";
+import { CustomInlinePasswordGenerator } from "../../../../../custom-patches/inline-password-generator-ui";
 import { InlineMenuCipherData } from "../../../../background/abstractions/overlay.background";
 import { ActionButton } from "../../../../content/components/buttons/action-button";
 import { Lock, Plus } from "../../../../content/components/icons";
@@ -17,7 +22,6 @@ import {
   InlineMenuCipherListNewItem,
   InlineMenuContainer,
   InlineMenuPrompt,
-  InlineMenuPasswordGenerator,
 } from "../../../../content/components/inline-menu";
 import { InlineMenuFillType } from "../../../../enums/autofill-overlay.enum";
 import { buildSvgDomElement, specialCharacterToKeyMap, throttle } from "../../../../utils";
@@ -32,7 +36,6 @@ import {
   plusIcon,
   viewCipherIcon,
   keyIcon,
-  refreshIcon,
   spinnerIcon,
 } from "../../../../utils/svg-icons";
 import {
@@ -72,6 +75,12 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
   private lastPasskeysListItemHeight = 0;
   private ciphersListHeight = 0;
   private isPasskeyAuthInProgress = false;
+  private isPasswordGeneratorView = false;
+  private passwordGeneratorOptions?: InlinePasswordGeneratorOptions;
+  private passwordGeneratorOptionsOpen = false;
+  private passwordCopiedFeedback = false;
+  private passwordCopiedTimeout?: ReturnType<typeof setTimeout>;
+  private lastGeneratedPassword = "";
   private authStatus: AuthenticationStatus = AuthenticationStatus.Locked;
   private isInitialized = false;
   private useLitComponents = false;
@@ -116,6 +125,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       showInlineMenuAccountCreation = false,
       showPasskeysLabels = false,
       generatedPassword,
+      generatorOptions,
       showSaveLoginMenu,
       showAnimations = true,
       useLitComponents = false,
@@ -159,6 +169,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
     }
 
     if (generatedPassword) {
+      this.passwordGeneratorOptions = generatorOptions;
       this.buildPasswordGenerator(generatedPassword);
       return;
     }
@@ -341,86 +352,23 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
    * @param generatedPassword - The generated password to display.
    */
   private buildPasswordGenerator(generatedPassword: string) {
-    if (this.useLitComponents) {
-      this.renderLitPasswordGenerator(generatedPassword);
-      return;
-    }
-
-    this.passwordGeneratorContainer = globalThis.document.createElement("div");
-    this.passwordGeneratorContainer.classList.add("password-generator-container");
-
-    const passwordGeneratorActions = globalThis.document.createElement("div");
-    passwordGeneratorActions.classList.add("password-generator-actions");
-
-    const fillGeneratedPasswordButton = globalThis.document.createElement("button");
-    fillGeneratedPasswordButton.tabIndex = -1;
-    fillGeneratedPasswordButton.classList.add(
-      "fill-generated-password-button",
-      "inline-menu-list-action",
-    );
-    fillGeneratedPasswordButton.setAttribute(
-      "aria-label",
-      this.getTranslation("fillGeneratedPassword"),
-    );
-
-    const passwordGeneratorHeading = globalThis.document.createElement("div");
-    passwordGeneratorHeading.classList.add("password-generator-heading");
-    passwordGeneratorHeading.textContent = this.getTranslation("fillGeneratedPassword");
-
-    const passwordGeneratorContent = globalThis.document.createElement("div");
-    passwordGeneratorContent.id = "password-generator-content";
-    passwordGeneratorContent.classList.add("password-generator-content");
-    passwordGeneratorContent.append(
-      passwordGeneratorHeading,
-      this.buildColorizedPasswordElement(generatedPassword),
-    );
-
-    fillGeneratedPasswordButton.append(buildSvgDomElement(keyIcon), passwordGeneratorContent);
-    fillGeneratedPasswordButton.addEventListener(
-      EVENTS.CLICK,
-      this.handleFillGeneratedPasswordClick,
-    );
-    fillGeneratedPasswordButton.addEventListener(
-      EVENTS.KEYUP,
-      this.handleFillGeneratedPasswordKeyUp,
-    );
-
-    const refreshGeneratedPasswordButton = globalThis.document.createElement("button");
-    refreshGeneratedPasswordButton.tabIndex = -1;
-    refreshGeneratedPasswordButton.classList.add(
-      "refresh-generated-password-button",
-      "inline-menu-list-action",
-    );
-    refreshGeneratedPasswordButton.setAttribute(
-      "aria-label",
-      this.getTranslation("regeneratePassword"),
-    );
-    refreshGeneratedPasswordButton.appendChild(buildSvgDomElement(refreshIcon));
-    refreshGeneratedPasswordButton.addEventListener(
-      EVENTS.CLICK,
-      this.handleRefreshGeneratedPasswordClick,
-    );
-    refreshGeneratedPasswordButton.addEventListener(
-      EVENTS.KEYUP,
-      this.handleRefreshGeneratedPasswordKeyUp,
-    );
-
-    passwordGeneratorActions.append(fillGeneratedPasswordButton, refreshGeneratedPasswordButton);
-
-    this.passwordGeneratorContainer.appendChild(passwordGeneratorActions);
-    this.inlineMenuListContainer.appendChild(this.passwordGeneratorContainer);
+    this.isPasswordGeneratorView = true;
+    this.lastGeneratedPassword = generatedPassword;
+    this.renderLitPasswordGenerator(generatedPassword);
   }
 
   private renderLitPasswordGenerator(generatedPassword: string) {
+    this.isPasswordGeneratorView = true;
+    this.lastGeneratedPassword = generatedPassword;
+
     const characterDescriptors: Record<string, string> = {};
     for (const key of Object.values(specialCharacterToKeyMap)) {
       characterDescriptors[key] = this.getTranslation(key);
     }
 
     this.renderLit(
-      InlineMenuPasswordGenerator({
+      CustomInlinePasswordGenerator({
         password: generatedPassword,
-        headingText: this.getTranslation("fillGeneratedPassword"),
         theme: this.theme,
         i18n: {
           generatedPassword: this.getTranslation("generatedPassword"),
@@ -429,9 +377,39 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
           regeneratePassword: this.getTranslation("regeneratePassword"),
           characterDescriptors,
         },
-        handleFillPassword: () => this.postMessageToParent({ command: "fillGeneratedPassword" }),
-        handleRefreshPassword: () =>
-          this.postMessageToParent({ command: "refreshGeneratedPassword" }),
+        options: this.passwordGeneratorOptions,
+        optionsOpen: this.passwordGeneratorOptionsOpen,
+        copied: this.passwordCopiedFeedback,
+        onFillPassword: () => this.postMessageToParent({ command: "fillGeneratedPassword" }),
+        onCopyPassword: () => {
+          this.postMessageToParent({ command: "copyGeneratedPassword" });
+          this.passwordCopiedFeedback = true;
+          if (this.passwordCopiedTimeout) {
+            clearTimeout(this.passwordCopiedTimeout);
+          }
+          this.renderLitPasswordGenerator(this.lastGeneratedPassword);
+          this.passwordCopiedTimeout = setTimeout(() => {
+            this.passwordCopiedFeedback = false;
+            if (this.isPasswordGeneratorView && this.lastGeneratedPassword) {
+              this.renderLitPasswordGenerator(this.lastGeneratedPassword);
+            }
+          }, 1500);
+        },
+        onRefreshPassword: () => this.postMessageToParent({ command: "refreshGeneratedPassword" }),
+        onToggleOptions: () => {
+          this.passwordGeneratorOptionsOpen = !this.passwordGeneratorOptionsOpen;
+          this.renderLitPasswordGenerator(this.lastGeneratedPassword);
+        },
+        onUpdateOptions: (patch: InlinePasswordGeneratorOptionsPatch) => {
+          if (this.passwordGeneratorOptions) {
+            this.passwordGeneratorOptions = { ...this.passwordGeneratorOptions, ...patch };
+            this.renderLitPasswordGenerator(this.lastGeneratedPassword);
+          }
+          this.postMessageToParent({
+            command: "updateGeneratedPasswordOptions",
+            generatorOptionsPatch: patch,
+          });
+        },
       }),
     );
   }
@@ -599,28 +577,14 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       return;
     }
 
-    if (this.useLitComponents) {
-      if (!this.inlineMenuListContainer.querySelector("[data-fill-generated-password]")) {
-        this.resetInlineMenuContainer();
-      }
-      this.renderLitPasswordGenerator(message.generatedPassword);
-      return;
+    if (message.generatorOptions) {
+      this.passwordGeneratorOptions = message.generatorOptions;
     }
 
-    const passwordGeneratorContentElement = this.inlineMenuListContainer.querySelector(
-      "#password-generator-content",
-    );
-    const colorizedPasswordElement =
-      passwordGeneratorContentElement?.querySelector(".colorized-password");
-    if (!colorizedPasswordElement) {
+    if (!this.inlineMenuListContainer.querySelector("[data-fill-generated-password]")) {
       this.resetInlineMenuContainer();
-      this.buildPasswordGenerator(message.generatedPassword);
-      return;
     }
-
-    colorizedPasswordElement.replaceWith(
-      this.buildColorizedPasswordElement(message.generatedPassword),
-    );
+    this.renderLitPasswordGenerator(message.generatedPassword);
   }
 
   /**
@@ -821,6 +785,7 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
         "inline-menu-list-container--with-new-item-button",
       );
       this.newItemButtonElement = undefined;
+      this.isPasswordGeneratorView = false;
     }
   }
 
@@ -1926,7 +1891,9 @@ export class AutofillInlineMenuList extends AutofillInlineMenuPageElement {
       this.toggleScrollClass(height);
       this.postMessageToParent({
         command: "updateAutofillInlineMenuListHeight",
-        styles: { height: `${height}px` },
+        styles: this.isPasswordGeneratorView
+          ? { height: `${height}px`, maxHeight: "480px", minWidth: "300px" }
+          : { height: `${height}px`, maxHeight: "180px", minWidth: "260px" },
       });
       break;
     }

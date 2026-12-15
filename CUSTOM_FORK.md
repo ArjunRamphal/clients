@@ -2,6 +2,8 @@
 
 This fork tracks official Bitwarden `browser-v*` release tags and keeps custom tweaks as small, isolated commits on the `custom-browser-patches` branch.
 
+See `apps/browser/src/custom-patches/ARCHITECTURE.md` for a map of `apps/browser` entry points, ESLint boundaries, VFO1 vs. legacy UI paths, and core services.
+
 ## Custom Patches
 
 1. **Auto-copy generated passwords to clipboard**
@@ -20,6 +22,15 @@ This fork tracks official Bitwarden `browser-v*` release tags and keeps custom t
      - Search pipeline in `apps/browser/src/vault/popup/services/vault-popup-items.service.ts`
      - Key-icon toggle button next to the search input in `vault-header.component.html` and `vault-popup-list-table.component.html`
    - Defaults to off when the popup opens; when toggled on, unions case-insensitive substring/multi-term login password matches with standard search results while respecting active filters and `viewPassword` permissions.
+3. **Rich inline webpage password generator popup**
+   - Isolated options helper, Bitwarden-themed Lit UI, and tests:
+     - `apps/browser/src/custom-patches/inline-password-generator-options.ts`
+     - `apps/browser/src/custom-patches/inline-password-generator-ui.ts`
+     - `apps/browser/src/custom-patches/inline-password-generator.spec.ts`
+   - Minimal hooks:
+     - `apps/browser/src/autofill/overlay/inline-menu/pages/list/autofill-inline-menu-list.ts` (renders rich UI and expands iframe max-height while showing the generator)
+     - `apps/browser/src/autofill/overlay/inline-menu/pages/menu-container/autofill-inline-menu-container.ts` (allows `copyGeneratedPassword` and `updateGeneratedPasswordOptions`)
+     - `apps/browser/src/autofill/background/overlay.background.ts` (persists option changes into `CredentialGeneratorService`, handles copy, and regenerates on option change)
 
 ## Rebasing onto a New Release Tag
 

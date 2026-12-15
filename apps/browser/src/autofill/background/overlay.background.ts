@@ -69,6 +69,11 @@ import { GeneratorHistoryService } from "@bitwarden/generator-history";
 // eslint-disable-next-line no-restricted-imports
 import { openUnlockPopout } from "../../auth/popup/utils/auth-popout-window";
 import { copyGeneratedPasswordToClipboard } from "../../custom-patches/auto-copy-generated-password";
+import {
+  getInlinePasswordGeneratorOptions,
+  InlinePasswordGeneratorOptions,
+  updateInlinePasswordGeneratorOptions,
+} from "../../custom-patches/inline-password-generator-options";
 import { BrowserApi } from "../../platform/browser/browser-api";
 // FIXME (PM-22628): Popup imports are forbidden in background
 // eslint-disable-next-line no-restricted-imports
@@ -260,6 +265,10 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     updateAutofillInlineMenuListHeight: ({ message }) => this.updateInlineMenuListHeight(message),
     refreshGeneratedPassword: () => this.updateGeneratedPassword(true),
     fillGeneratedPassword: ({ port }) => this.fillGeneratedPassword(port),
+    copyGeneratedPassword: () =>
+      copyGeneratedPasswordToClipboard(this.platformUtilsService, this.credential$.value),
+    updateGeneratedPasswordOptions: ({ message }) =>
+      this.handleUpdateGeneratedPasswordOptions(message),
     refreshOverlayCiphers: () => this.updateOverlayCiphers(false),
   };
 
@@ -2255,7 +2264,14 @@ export class OverlayBackground implements OverlayBackgroundInterface {
    *
    * @param refreshPassword - Identifies whether the generated password should be refreshed
    */
-  private async updateGeneratedPassword(refreshPassword: boolean = false) {
+  private async updateGeneratedPassword(
+    refreshPassword: boolean = false,
+    optionsOverride?: InlinePasswordGeneratorOptions,
+  ) {
+    const generatorOptions =
+      optionsOverride ??
+      (await getInlinePasswordGeneratorOptions(this.generatorService, this.accountService));
+
     if (!this.credential$.value || refreshPassword) {
       this.requestGeneratedPassword$.next({
         source: PasswordGenerateRequestSource.InlineMenu,
@@ -2265,6 +2281,7 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       this.postMessageToPort(this.inlineMenuListPort, {
         command: "updateAutofillInlineMenuGeneratedPassword",
         generatedPassword,
+        generatorOptions,
         refreshPassword,
       });
       return;
@@ -2273,8 +2290,22 @@ export class OverlayBackground implements OverlayBackgroundInterface {
     this.postMessageToPort(this.inlineMenuListPort, {
       command: "updateAutofillInlineMenuGeneratedPassword",
       generatedPassword: this.credential$.value,
+      generatorOptions,
       refreshPassword,
     });
+  }
+
+  private async handleUpdateGeneratedPasswordOptions(message: OverlayBackgroundExtensionMessage) {
+    if (!message.generatorOptionsPatch) {
+      return;
+    }
+
+    const updatedOptions = await updateInlinePasswordGeneratorOptions(
+      this.generatorService,
+      this.accountService,
+      message.generatorOptionsPatch,
+    );
+    await this.updateGeneratedPassword(true, updatedOptions);
   }
 
   /**
@@ -3585,6 +3616,9 @@ export class OverlayBackground implements OverlayBackgroundInterface {
       inlineMenuFillType: this.focusedFieldData?.inlineMenuFillType,
       showPasskeysLabels: this.showPasskeysLabelsWithinInlineMenu,
       generatedPassword: showInlineMenuPasswordGenerator ? this.credential$.value : null,
+      generatorOptions: showInlineMenuPasswordGenerator
+        ? await getInlinePasswordGeneratorOptions(this.generatorService, this.accountService)
+        : undefined,
       showSaveLoginMenu,
       showInlineMenuAccountCreation,
       authStatus,

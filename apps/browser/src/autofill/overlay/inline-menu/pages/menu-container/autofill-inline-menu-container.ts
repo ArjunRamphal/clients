@@ -18,6 +18,7 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "autofillInlineMenuButtonClicked",
   "checkAutofillInlineMenuButtonFocused",
   "checkInlineMenuButtonFocused",
+  "copyGeneratedPassword",
   "fillAutofillInlineMenuCipher",
   "fillGeneratedPassword",
   "redirectAutofillInlineMenuFocusOut",
@@ -26,6 +27,7 @@ const ALLOWED_BG_COMMANDS = new Set<string>([
   "triggerDelayedAutofillInlineMenuClosure",
   "updateAutofillInlineMenuColorScheme",
   "updateAutofillInlineMenuListHeight",
+  "updateGeneratedPasswordOptions",
   "unlockVault",
   "viewSelectedCipher",
 ]);

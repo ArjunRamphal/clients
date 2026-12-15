@@ -4456,11 +4456,13 @@ describe("OverlayBackground", () => {
 
         await flushPromises();
 
-        expect(listPortSpy.postMessage).toHaveBeenCalledWith({
-          command: "updateAutofillInlineMenuGeneratedPassword",
-          generatedPassword: "generated-password",
-          refreshPassword: true,
-        });
+        expect(listPortSpy.postMessage).toHaveBeenCalledWith(
+          expect.objectContaining({
+            command: "updateAutofillInlineMenuGeneratedPassword",
+            generatedPassword: "generated-password",
+            refreshPassword: true,
+          }),
+        );
       });
 
       it("adds the refreshed password to generator history", async () => {

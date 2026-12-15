@@ -3,6 +3,7 @@ import { CipherRepromptType } from "@bitwarden/common/vault/enums/cipher-repromp
 import { CipherIconDetails } from "@bitwarden/common/vault/icon/build-cipher-icon";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 
+import { InlinePasswordGeneratorOptionsPatch } from "../../../custom-patches/inline-password-generator-options";
 import { InlineMenuFillType } from "../../enums/autofill-overlay.enum";
 import AutofillField from "../../models/autofill-field";
 import AutofillPageDetails from "../../models/autofill-page-details";
@@ -156,6 +157,7 @@ export type OverlayBackgroundExtensionMessage = {
   styles?: Partial<CSSStyleDeclaration>;
   iframeSrc?: string;
   iframeTargetedFields?: { selector: string; fieldType: string; formCategory?: string }[];
+  generatorOptionsPatch?: InlinePasswordGeneratorOptionsPatch;
 } & OverlayAddNewItemMessage &
   CloseInlineMenuMessage &
   ToggleInlineMenuHiddenMessage &
@@ -172,7 +174,9 @@ export type OverlayPortCommand =
   | "updateColorScheme"
   | "unlockVault"
   | "refreshGeneratedPassword"
-  | "fillGeneratedPassword";
+  | "fillGeneratedPassword"
+  | "copyGeneratedPassword"
+  | "updateGeneratedPasswordOptions";
 
 export type OverlayPortMessage = {
   command: OverlayPortCommand;
@@ -306,6 +310,8 @@ export type InlineMenuListPortMessageHandlers = {
   updateAutofillInlineMenuListHeight: ({ message, port }: PortOnMessageHandlerParams) => void;
   refreshGeneratedPassword: () => Promise<void>;
   fillGeneratedPassword: ({ port }: PortConnectionParam) => Promise<void>;
+  copyGeneratedPassword: () => void;
+  updateGeneratedPasswordOptions: ({ message }: PortOnMessageHandlerParams) => Promise<void>;
   refreshOverlayCiphers: () => Promise<void>;
 };
 

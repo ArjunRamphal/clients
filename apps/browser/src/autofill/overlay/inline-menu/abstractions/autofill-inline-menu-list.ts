@@ -1,5 +1,6 @@
 import { AuthenticationStatus } from "@bitwarden/common/auth/enums/authentication-status";
 
+import { InlinePasswordGeneratorOptions } from "../../../../custom-patches/inline-password-generator-options";
 import { InlineMenuCipherData } from "../../../background/abstractions/overlay.background";
 import { InlineMenuFillType } from "../../../enums/autofill-overlay.enum";
 
@@ -15,6 +16,7 @@ export type UpdateAutofillInlineMenuListCiphersMessage = AutofillInlineMenuListM
 
 export type UpdateAutofillInlineMenuGeneratedPasswordMessage = AutofillInlineMenuListMessage & {
   generatedPassword: string;
+  generatorOptions?: InlinePasswordGeneratorOptions;
 };
 
 export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & {
@@ -29,6 +31,7 @@ export type InitAutofillInlineMenuListMessage = AutofillInlineMenuListMessage & 
   portKey: string;
   token: string;
   generatedPassword?: string;
+  generatorOptions?: InlinePasswordGeneratorOptions;
   showSaveLoginMenu?: boolean;
   showAnimations?: boolean;
   useLitComponents?: boolean;
