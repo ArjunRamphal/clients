@@ -1,11 +1,13 @@
+import { TestBed } from "@angular/core/testing";
 import { mock } from "jest-mock-extended";
-import { firstValueFrom } from "rxjs";
+import { BehaviorSubject, firstValueFrom } from "rxjs";
 
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { SearchService } from "@bitwarden/common/vault/abstractions/search.service";
 import { CipherView } from "@bitwarden/common/vault/models/view/cipher.view";
 import { LoginView } from "@bitwarden/common/vault/models/view/login.view";
+import { GlobalState, StateProvider } from "@bitwarden/state";
 
 import {
   CustomPasswordSearchService,
@@ -25,8 +27,13 @@ function makeCipher(id: string, name: string, password?: string, viewPassword = 
 }
 
 describe("CustomPasswordSearchService", () => {
+  beforeEach(() => {
+    TestBed.resetTestingModule();
+  });
+
   it("defaults to false and toggles both signal and observable", async () => {
-    const service = new CustomPasswordSearchService();
+    TestBed.configureTestingModule({});
+    const service = TestBed.inject(CustomPasswordSearchService);
     expect(service.includePasswords()).toBe(false);
     expect(await firstValueFrom(service.includePasswords$)).toBe(false);
 
@@ -37,6 +44,34 @@ describe("CustomPasswordSearchService", () => {
     service.setEnabled(false);
     expect(service.includePasswords()).toBe(false);
     expect(await firstValueFrom(service.includePasswords$)).toBe(false);
+  });
+
+  it("restores and persists toggle state via StateProvider", async () => {
+    const state$ = new BehaviorSubject<boolean | null>(true);
+    const update = jest.fn(async (cb: (current: boolean | null) => boolean) => {
+      const next = cb(state$.value);
+      state$.next(next);
+      return next;
+    });
+    const globalState = {
+      state$: state$.asObservable(),
+      update,
+    } as unknown as GlobalState<boolean>;
+    const stateProvider = mock<StateProvider>();
+    stateProvider.getGlobal.mockReturnValue(globalState as any);
+
+    TestBed.configureTestingModule({
+      providers: [{ provide: StateProvider, useValue: stateProvider }],
+    });
+
+    const service = TestBed.inject(CustomPasswordSearchService);
+    expect(service.includePasswords()).toBe(true);
+    expect(await firstValueFrom(service.includePasswords$)).toBe(true);
+
+    service.toggle();
+    expect(service.includePasswords()).toBe(false);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(state$.value).toBe(false);
   });
 });
 

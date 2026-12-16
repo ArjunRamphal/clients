@@ -240,6 +240,7 @@ export class VaultPopupItemsService {
       ]),
     ),
     map(([ciphers, revealed]) => withRevealedViews(ciphers, revealed)),
+    runInsideAngular(this.ngZone),
     shareReplay({ refCount: true, bufferSize: 1 }),
   );
 

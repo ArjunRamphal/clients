@@ -1,23 +1,55 @@
-import { Injectable, signal } from "@angular/core";
+import { inject, Injectable, NgZone, signal } from "@angular/core";
+import { takeUntilDestroyed } from "@angular/core/rxjs-interop";
 import { BehaviorSubject } from "rxjs";
 
 import { UserId } from "@bitwarden/common/types/guid";
 import { CipherService } from "@bitwarden/common/vault/abstractions/cipher.service";
 import { SearchService } from "@bitwarden/common/vault/abstractions/search.service";
 import { CipherViewLike } from "@bitwarden/common/vault/utils/cipher-view-like-utils";
+import { KeyDefinition, StateProvider, VAULT_SETTINGS_DISK } from "@bitwarden/state";
+
+import { runInsideAngular } from "../../platform/browser/run-inside-angular.operator";
+
+export const INCLUDE_PASSWORDS_IN_SEARCH_KEY = new KeyDefinition<boolean>(
+  VAULT_SETTINGS_DISK,
+  "customIncludePasswordsInSearch",
+  {
+    deserializer: (obj) => Boolean(obj),
+  },
+);
 
 /**
  * Manages the opt-in "include passwords in search" toggle for the browser popup vault search.
- * Kept in memory only (defaults to off when the popup reopens).
+ * Persists across popup open/close via Bitwarden's VAULT_SETTINGS_DISK state.
  */
 @Injectable({
   providedIn: "root",
 })
 export class CustomPasswordSearchService {
+  private readonly stateProvider = inject(StateProvider, { optional: true });
+  private readonly ngZone = inject(NgZone, { optional: true });
+  private readonly persistedState = this.stateProvider?.getGlobal(INCLUDE_PASSWORDS_IN_SEARCH_KEY);
+
   private readonly _includePasswords$ = new BehaviorSubject<boolean>(false);
 
   readonly includePasswords$ = this._includePasswords$.asObservable();
   readonly includePasswords = signal<boolean>(false);
+
+  constructor() {
+    if (this.persistedState) {
+      const state$ = this.ngZone
+        ? this.persistedState.state$.pipe(runInsideAngular(this.ngZone), takeUntilDestroyed())
+        : this.persistedState.state$.pipe(takeUntilDestroyed());
+
+      state$.subscribe((value) => {
+        const enabled = Boolean(value);
+        if (this._includePasswords$.value !== enabled) {
+          this.includePasswords.set(enabled);
+          this._includePasswords$.next(enabled);
+        }
+      });
+    }
+  }
 
   toggle(): void {
     this.setEnabled(!this._includePasswords$.value);
@@ -29,6 +61,7 @@ export class CustomPasswordSearchService {
     }
     this.includePasswords.set(enabled);
     this._includePasswords$.next(enabled);
+    void this.persistedState?.update(() => enabled);
   }
 }
 
